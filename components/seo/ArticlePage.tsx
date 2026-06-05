@@ -28,6 +28,7 @@ export default function ArticlePage({ article }: { article: Article }) {
       <nav className="breadcrumbs" aria-label="Breadcrumbs">
         <Link href="/">{t.common.home}</Link> / <Link href={`/${article.pet_type === 'cat' ? 'cats' : 'dogs'}`}>{article.pet_type === 'cat' ? t.common.cats : t.common.dogs}</Link> / <span>{article.title}</span>
       </nav>
+      {article.cover_image_url ? <img src={article.cover_image_url} alt={article.title} className="article-cover" style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: '12px', margin: '0 0 24px' }} /> : null}
       {article.content_html ? <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} /> : blocks.map((block) => {
         if (block.type === 'h1') return <h1 key={block.key}>{block.text}</h1>
         if (block.type === 'h2') return <h2 key={block.key}>{block.text}</h2>

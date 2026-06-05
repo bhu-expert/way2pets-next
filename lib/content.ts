@@ -10,55 +10,82 @@ export interface Article {
   content_html?: string
   status: string
   published_at?: string
+  cover_image_url?: string
   faq_json?: Array<{ question: string; answer: string }>
 }
 
-export const fallbackArticles: Article[] = [
-  {
-    title: 'Top 10 Dog Breeds in India',
-    slug: 'top-10-dog-breeds-in-india',
-    full_path: '/dogs/breeds/top-10-dog-breeds-in-india',
-    pet_type: 'dog',
-    excerpt: 'A practical India-focused guide to popular dog breeds, family suitability, grooming needs and climate considerations.',
+// Dummy/sample blogs removed — content now comes from Supabase + the AI blog API.
+export const fallbackArticles: Article[] = []
+
+// --- AI blog API (api-blog.plugandplayagents.com) ---------------------------
+const AI_API = (process.env.NEXT_PUBLIC_BLOG_API_URL || 'https://api-blog.plugandplayagents.com').replace(/\/$/, '')
+const AI_SITE = process.env.NEXT_PUBLIC_BLOG_SITE || 'way2pets'
+
+function mapAiToArticle(p: any): Article {
+  return {
+    title: p.title,
+    slug: p.slug,
+    full_path: `/blog/${p.slug}`,
+    pet_type: 'general',
+    excerpt: p.excerpt || p.meta_description || '',
+    content_markdown: p.body_md || '',
+    content_html: p.body_html || '',
     status: 'published',
-    content_markdown: '# Top 10 Dog Breeds in India\n\nChoosing a dog in India should consider family lifestyle, apartment size, heat tolerance, grooming needs and long-term care.\n\n## Popular family breeds\n\nLabrador Retriever, Golden Retriever, Beagle, Indian Spitz, Indie dogs, Shih Tzu, Pug, German Shepherd, Cocker Spaniel and Dachshund are commonly considered by Indian families.\n\n## Way2Pets guidance\n\nBefore selecting a puppy, speak with an experienced pet handler about diet, vaccination, grooming, boarding and behaviour needs.',
-  },
-  {
-    title: 'Best Dog Breeds for Indian Families',
-    slug: 'best-dog-breeds-for-indian-families',
-    full_path: '/dogs/breeds/best-dog-breeds-for-indian-families',
-    pet_type: 'dog',
-    excerpt: 'How to choose a family dog for Indian homes, kids, apartments and first-time pet parents.',
-    status: 'published',
-    content_markdown: '# Best Dog Breeds for Indian Families\n\nThe best family dog is not just about breed popularity. Temperament, exercise needs, grooming and heat tolerance matter.\n\n## Good options\n\nLabradors, Golden Retrievers, Beagles, Indian Spitz and Indie dogs can work well for many families when trained and cared for properly.',
-  },
-  {
-    title: 'Best Cat Boarding in Lucknow',
-    slug: 'best-cat-boarding-in-lucknow',
-    full_path: '/cats/boarding/best-cat-boarding-in-lucknow',
-    pet_type: 'cat',
-    excerpt: 'What cat parents should check before choosing cat boarding in Lucknow.',
-    status: 'published',
-    content_markdown: '# Best Cat Boarding in Lucknow\n\nCats need calm handling, clean litter, familiar food routines and low-stress spaces.\n\n## What to check\n\nAsk about hygiene, feeding, medication, escape safety and whether the handlers understand cat behaviour.',
-  },
-]
+    published_at: p.published_at || p.created_at,
+    cover_image_url: p.hero_image_url || undefined,
+  }
+}
+
+async function fetchAiArticles(limit = 50): Promise<Article[]> {
+  try {
+    const r = await fetch(`${AI_API}/v1/sites/${AI_SITE}/posts?status=published&limit=${limit}`, { cache: 'no-store' })
+    if (!r.ok) return []
+    const d = await r.json()
+    return (d.posts || []).map(mapAiToArticle)
+  } catch {
+    return []
+  }
+}
+
+async function fetchAiArticleBySlug(slug: string): Promise<Article | null> {
+  try {
+    const r = await fetch(`${AI_API}/v1/sites/${AI_SITE}/posts/${encodeURIComponent(slug)}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    const p = await r.json()
+    return mapAiToArticle(p)
+  } catch {
+    return null
+  }
+}
 
 export async function getArticle(fullPath: string) {
   try {
     const rows = await getRows<Article>(`blog_posts?full_path=eq.${encodeURIComponent(fullPath)}&status=eq.published&select=*`, false)
-    return rows?.[0] || fallbackArticles.find((article) => article.full_path === fullPath) || null
+    if (rows?.[0]) return rows[0]
   } catch {
-    return fallbackArticles.find((article) => article.full_path === fullPath) || null
+    // fall through to AI
   }
+  const m = fullPath.match(/^\/blog\/(.+)$/)
+  if (m) {
+    const ai = await fetchAiArticleBySlug(m[1])
+    if (ai) return ai
+  }
+  return null
 }
 
 export async function getPublishedArticles(limit = 24) {
+  let rows: Article[] = []
   try {
-    const rows = await getRows<Article>(`blog_posts?status=eq.published&select=*&order=published_at.desc&limit=${limit}`, false)
-    return rows && rows.length > 0 ? rows : fallbackArticles
+    rows = (await getRows<Article>(`blog_posts?status=eq.published&select=*&order=published_at.desc&limit=${limit}`, false)) || []
   } catch {
-    return fallbackArticles
+    rows = []
   }
+  // Merge AI-generated posts (keeps existing Supabase blogs), newest first.
+  const ai = await fetchAiArticles()
+  const seen = new Set(rows.map((r) => r.full_path))
+  const merged = [...rows, ...ai.filter((a) => !seen.has(a.full_path))]
+  merged.sort((a, b) => new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime())
+  return merged
 }
 
 export function renderMarkdown(markdown: string) {
