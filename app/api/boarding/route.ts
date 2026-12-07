@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/user-auth'
 import { insertRow } from '@/lib/supabase'
 import { notifyPublicForm } from '@/lib/server/notifications'
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, message: 'Failed to save booking request.' }, { status: 500 })
   }
 
-  await notifyPublicForm({ formType: 'Boarding booking', sourcePage: payload.source_page || payload.sourcePage || 'boarding form', userEmail: parsed.data.email, userMobile: parsed.data.mobile, userId: user?.id, adminLink: '/admin/bookings', fields: data })
+  after(() => notifyPublicForm({ formType: 'Boarding booking', sourcePage: payload.source_page || payload.sourcePage || 'boarding form', userEmail: parsed.data.email, userMobile: parsed.data.mobile, userId: user?.id, adminLink: '/admin/bookings', fields: data }))
 
   return NextResponse.json({ success: true, message: 'Your request has been submitted. Create/login to your Way2Pets account with the same email to view and manage your request.' })
 }

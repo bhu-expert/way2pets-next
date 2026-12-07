@@ -14,9 +14,9 @@ export async function getNotificationEmail() {
   return process.env.NOTIFICATION_EMAIL || 'way2pets.com@gmail.com' || process.env.ADMIN_EMAIL || process.env.EMAIL_USER
 }
 
-export async function sendAdminEmail(subject: string, text: string) {
+export async function sendAdminEmail(subject: string, text: string, recipient?: string) {
   if (!hasEmailConfig()) {
-    console.warn(`Email is not configured; skipped notification: ${subject}`)
+    console.warn('Email is not configured; skipped admin notification.')
     return
   }
 
@@ -30,7 +30,7 @@ export async function sendAdminEmail(subject: string, text: string) {
 
   await transporter.sendMail({
     from: process.env.EMAIL_USER,
-    to: await getNotificationEmail(),
+    to: recipient || await getNotificationEmail(),
     subject,
     text,
   })
