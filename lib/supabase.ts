@@ -147,13 +147,18 @@ export async function refreshAuthSession(refreshToken?: string) {
 export async function signOutAuthSession(accessToken?: string) {
   if (!accessToken || !hasSupabaseConfig(false)) return
 
-  await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+  await revokeAuthSessions(accessToken).catch((error) => {
+    console.error('Supabase sign out failed:', error)
+  })
+}
+
+export async function revokeAuthSessions(accessToken: string) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=global`, {
     method: 'POST',
     headers: headers(false, accessToken),
     cache: 'no-store',
-  }).catch((error) => {
-    console.error('Supabase sign out failed:', error)
   })
+  if (!res.ok) throw new Error('Supabase session revocation failed.')
 }
 
 export async function getAuthUser(accessToken?: string) {
@@ -212,12 +217,25 @@ export async function updateAuthPassword(accessToken: string, password: string) 
 export async function sendPasswordRecovery(email: string, redirectTo: string) {
   if (!hasSupabaseConfig(false)) throw new Error('Supabase auth is not configured.')
 
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
+  const params = new URLSearchParams({ redirect_to: redirectTo })
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/recover?${params}`, {
     method: 'POST',
     headers: headers(false),
-    body: JSON.stringify({ email, redirect_to: redirectTo }),
+    body: JSON.stringify({ email }),
     cache: 'no-store',
   })
 
   if (!res.ok) throw new Error('Could not send password reset email.')
+}
+
+export async function verifyPasswordRecovery(tokenHash: string) {
+  if (!hasSupabaseConfig()) throw new Error('Supabase auth is not configured.')
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ type: 'recovery', token_hash: tokenHash }),
+    cache: 'no-store',
+  })
+  if (!res.ok) return null
+  return (await res.json()) as AuthSession
 }

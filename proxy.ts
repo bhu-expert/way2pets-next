@@ -69,6 +69,7 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
 
   if (pathname === '/admin') return NextResponse.redirect(new URL(adminDashboardPath, req.url))
+  if (pathname === '/admin/forgot-password' || pathname === '/admin/reset-password') return NextResponse.next()
 
   if (pathname === adminLoginPath || pathname.startsWith('/admin/')) {
     const isLoginPage = pathname === adminLoginPath

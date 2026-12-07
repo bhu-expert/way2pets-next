@@ -210,31 +210,36 @@ export function SignupForm() {
   )
 }
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ admin = false }: { admin?: boolean }) {
   const state = useStatus()
   async function submit(formData: FormData) {
     state.setLoading(true)
     state.setError('')
     state.setMessage('')
-    const res = await fetch('/api/auth/forgot-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: formData.get('email') }),
-    })
-    const result = await res.json()
-    state.setLoading(false)
-    if (result.success) state.setMessage(result.message)
-    else state.setError(result.message || 'We could not send the reset email. Please try again.')
+    try {
+      const res = await fetch(admin ? '/api/admin/forgot-password' : '/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.get('email') }),
+      })
+      const result = await res.json()
+      if (result.success) state.setMessage(result.message)
+      else state.setError(result.message || 'We could not send the reset email. Please try again.')
+    } catch {
+      state.setError('Could not submit the request. Please try again.')
+    } finally {
+      state.setLoading(false)
+    }
   }
 
   return (
     <AuthCard
-      heading="Reset your Way2Pets password"
-      subtitle="Enter your account email and we will send you a secure password reset link."
+      heading={admin ? 'Reset your admin password' : 'Reset your Way2Pets password'}
+      subtitle={admin ? 'Enter the email address you use for admin sign-in.' : 'Enter your account email and we will send you a secure password reset link.'}
     >
       <form action={submit} className="admin-form auth-form" noValidate={false}>
-        {state.message && <p className="form-message success">{state.message}</p>}
-        {state.error && <p className="form-message error">{state.error}</p>}
+        {state.message && <p role="status" className="form-message success">{state.message}</p>}
+        {state.error && <p role="alert" className="form-message error">{state.error}</p>}
         <div className="auth-field">
           <label htmlFor="forgot-email">Email address</label>
           <input id="forgot-email" name="email" type="email" className="form-input" autoComplete="email" required />
@@ -243,56 +248,68 @@ export function ForgotPasswordForm() {
           {state.loading ? 'Sending reset link...' : 'Send reset link'}
         </button>
         <AuthLinks>
-          <Link href="/login">Back to login</Link>
+          <Link href={admin ? '/admin/login' : '/login'}>{admin ? 'Back to admin sign-in' : 'Back to login'}</Link>
         </AuthLinks>
       </form>
     </AuthCard>
   )
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ admin = false }: { admin?: boolean }) {
   const state = useStatus()
-  const [token] = useState(() => {
-    if (typeof window === 'undefined') return ''
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-    return hash.get('access_token') || ''
-  })
+  const [token, setToken] = useState('')
+
+  useEffect(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const credential = fragment.get(admin ? 'token_hash' : 'access_token')
+    if (credential) {
+      queueMicrotask(() => setToken(credential))
+      if (admin) window.history.replaceState(window.history.state, '', window.location.pathname)
+    }
+  }, [admin])
 
   async function submit(formData: FormData) {
     state.setLoading(true)
     state.setError('')
-    const res = await fetch('/api/auth/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accessToken: token,
-        password: formData.get('password'),
-        confirmPassword: formData.get('confirmPassword'),
-      }),
-    })
-    const result = await res.json()
-    if (result.success) window.location.href = '/login?reset=1'
-    else {
+    try {
+      const res = await fetch(admin ? '/api/admin/reset-password' : '/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(admin ? { tokenHash: token } : { accessToken: token }),
+          password: formData.get('password'),
+          confirmPassword: formData.get('confirmPassword'),
+        }),
+      })
+      const result = await res.json()
+      if (result.success) {
+        window.location.replace(admin ? '/admin/login?reset=1' : '/login?reset=1')
+        return
+      }
       state.setError(result.message || 'We could not update your password. Please request a new reset link.')
+    } catch {
+      state.setError('Could not confirm the reset. Please try signing in or request a new link.')
+    } finally {
       state.setLoading(false)
     }
   }
 
   return (
     <AuthCard
-      heading="Create a new password"
+      heading={admin ? 'Create a new admin password' : 'Create a new password'}
       subtitle="Choose a strong password to keep your Way2Pets account secure."
     >
       <form action={submit} className="admin-form auth-form" noValidate={false}>
         {!token && <p className="form-message error">Open this page from your password reset email link.</p>}
-        {state.error && <p className="form-message error">{state.error}</p>}
+        {state.error && <p role="alert" className="form-message error">{state.error}</p>}
         <PasswordField name="password" label="New password" autoComplete="new-password" />
         <PasswordField name="confirmPassword" label="Confirm new password" autoComplete="new-password" />
         <button className="btn btn-primary auth-submit" disabled={state.loading || !token}>
           {state.loading ? 'Updating password...' : 'Update password'}
         </button>
         <AuthLinks>
-          <Link href="/login">Back to login</Link>
+          {admin && <Link href="/admin/forgot-password">Request a new reset link</Link>}
+          <Link href={admin ? '/admin/login' : '/login'}>{admin ? 'Back to admin sign-in' : 'Back to login'}</Link>
         </AuthLinks>
       </form>
     </AuthCard>
