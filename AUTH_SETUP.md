@@ -52,6 +52,24 @@ If Google OAuth is not configured, email/password login and signup still work; G
 2. Ensure redirect allow-list includes `/reset-password` URLs.
 3. User opens `/forgot-password`, enters email, receives Supabase reset email, opens link, sets a new password on `/reset-password`, then logs in again.
 
+### Admin recovery
+
+1. Set `ADMIN_EMAIL` to the existing Supabase Auth admin account and `NEXT_PUBLIC_SITE_URL` to the deployment origin (for example, `https://way2pets.com`). Add the exact URL `https://way2pets.com/admin/reset-password` to the Supabase Auth redirect allowlist. Use the corresponding origin in staging or local development.
+2. In Supabase **Authentication → Email Templates → Reset Password**, use the following link markup. Replace the example URL in the condition with the exact allowlisted admin reset URL. If several deployments share a project, include their exact URLs in the condition using Go template `or`. Keep the customer confirmation link in the fallback branch.
+
+   ```html
+   {{ if eq .RedirectTo "https://way2pets.com/admin/reset-password" }}
+     <a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}">Reset your admin password</a>
+   {{ else }}
+     <a href="{{ .ConfirmationURL }}">Reset your password</a>
+   {{ end }}
+   ```
+
+3. Configure a production SMTP sender in **Supabase Auth → SMTP Settings** that can deliver to the admin mailbox. Disable email click tracking so the provider preserves the recovery link. The application's `EMAIL_USER` and `EMAIL_PASS` are for application notifications. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+4. Set the Auth email OTP expiry (for example, 15 minutes), the per-user recovery cooldown (60 seconds by default), and the project email rate limit. These settings also affect customer recovery. Supabase enforces them across app instances. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+
+The admin can open the email on another device. Submitting the new password consumes the one-time recovery token. The app checks the verified user's email, updates the password, requests global sign-out, clears the browser's admin cookies, and returns to `/admin/login`. Global sign-out revokes refresh tokens on every device. An already-issued access JWT can remain valid until its configured expiry. [Supabase sign-out](https://supabase.com/docs/guides/auth/signout)
+
 ## Access control summary
 
 - Admin access is still based on Supabase Auth plus `ADMIN_EMAIL`.
