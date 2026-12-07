@@ -1,6 +1,5 @@
 import { sendAdminEmail } from '@/lib/email'
 import { absoluteUrl } from '@/lib/site'
-import { sendWhatsAppNotification } from './whatsapp'
 
 export type NotificationPayload = {
   formType: 'Contact form' | 'Find a Pet enquiry' | 'Boarding booking' | 'Pet registration'
@@ -30,25 +29,9 @@ export async function notifyPublicForm(payload: NotificationPayload) {
   ].join('\n')
 
   const recipient = isEnquiryOrBooking ? process.env.ENQUIRY_NOTIFICATION_EMAIL?.trim() : undefined
-  const emailDelivery = sendAdminEmail(subject, text, recipient).catch(() => {
+  try {
+    await sendAdminEmail(subject, text, recipient)
+  } catch {
     console.error(`${payload.formType} email notification failed.`)
-  })
-
-  if (!isEnquiryOrBooking) return emailDelivery
-
-  const { fields } = payload
-  const detailFields = payload.formType === 'Boarding booking'
-    ? [fields.pet_name, fields.check_in_date, fields.check_out_date]
-    : [fields.topic, fields.message]
-  const details = detailFields.filter(value => typeof value === 'string' && value.trim()).join(' | ')
-  await Promise.all([
-    emailDelivery,
-    sendWhatsAppNotification([
-      payload.formType,
-      String(fields.name || fields.owner_name || 'Not provided'),
-      payload.userMobile || 'Not provided',
-      details || 'See the admin dashboard',
-      adminUrl,
-    ]),
-  ])
+  }
 }
