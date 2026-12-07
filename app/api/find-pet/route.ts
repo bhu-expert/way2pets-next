@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/user-auth'
 import { insertRow } from '@/lib/supabase'
 import { notifyPublicForm } from '@/lib/server/notifications'
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, message: 'Failed to save pet inquiry.' }, { status: 500 })
   }
 
-  await notifyPublicForm({ formType: 'Find a Pet enquiry', sourcePage: parsed.data.source_page, userEmail: data.email, userMobile: parsed.data.mobile, userId: user?.id, adminLink: '/admin/leads', fields: data })
+  after(() => notifyPublicForm({ formType: 'Find a Pet enquiry', sourcePage: parsed.data.source_page, userEmail: data.email, userMobile: parsed.data.mobile, userId: user?.id, adminLink: '/admin/leads', fields: data }))
 
   return NextResponse.json({ success: true, message: 'Pet inquiry sent successfully!' })
 }
